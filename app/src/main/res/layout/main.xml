@@ -1,103 +1,327 @@
 <androidx.coordinatorlayout.widget.CoordinatorLayout
 	xmlns:android="http://schemas.android.com/apk/res/android"
 	xmlns:app="http://schemas.android.com/apk/res-auto"
-	xmlns:tools="http://schemas.android.com/tools"
 	android:id="@+id/_coordinator"
 	android:layout_width="match_parent"
-	android:layout_height="match_parent">
+	android:layout_height="match_parent"
+	android:background="@color/bg_screen">
+
 	<com.google.android.material.appbar.AppBarLayout
 		android:id="@+id/_app_bar"
 		android:layout_width="match_parent"
 		android:layout_height="wrap_content"
+		android:background="@color/bg_screen"
+		app:elevation="0dp"
 		android:theme="@style/AppTheme.AppBarOverlay">
 		<androidx.appcompat.widget.Toolbar
 			android:id="@+id/_toolbar"
 			android:layout_width="match_parent"
 			android:layout_height="?attr/actionBarSize"
-			android:background="?attr/colorPrimary"
+			android:background="@color/bg_screen"
+			app:title="ABSMS Multi"
+			app:titleTextColor="@color/text_primary"
+			app:subtitle="Secure SMS Gateway"
+			app:subtitleTextColor="@color/text_secondary"
 			app:popupTheme="@style/AppTheme.PopupOverlay" />
 	</com.google.android.material.appbar.AppBarLayout>
-	<LinearLayout
+
+	<ScrollView
 		android:layout_width="match_parent"
 		android:layout_height="match_parent"
-		android:orientation="vertical"
+		android:fillViewport="true"
 		app:layout_behavior="@string/appbar_scrolling_view_behavior">
+
 		<LinearLayout
 			android:id="@+id/linear1"
 			android:layout_width="match_parent"
-			android:layout_height="match_parent"
+			android:layout_height="wrap_content"
 			android:padding="20dp"
-			android:gravity="center_horizontal|center_vertical"
-			android:orientation="vertical"
-			android:layout_gravity="center_horizontal|center_vertical">
-			<ImageView
-				android:id="@+id/imageview1"
-				android:layout_width="180dp"
-				android:layout_height="180dp"
-				android:src="@drawable/file_0000000014b872079674c50b6231f3ac"
-				android:scaleType="fitCenter" />
+			android:orientation="vertical">
+
+			<!-- Hero Status Card -->
+			<LinearLayout
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:background="@drawable/bg_card"
+				android:padding="20dp"
+				android:orientation="vertical">
+
+				<LinearLayout
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:gravity="center_vertical"
+					android:orientation="horizontal">
+
+					<ImageView
+						android:id="@+id/imageview1"
+						android:layout_width="56dp"
+						android:layout_height="56dp"
+						android:src="@drawable/file_0000000014b872079674c50b6231f3ac"
+						android:scaleType="fitCenter" />
+
+					<LinearLayout
+						android:layout_width="0dp"
+						android:layout_height="wrap_content"
+						android:layout_weight="1"
+						android:layout_marginStart="14dp"
+						android:orientation="vertical">
+
+						<TextView
+							android:id="@+id/status_pill"
+							android:layout_width="wrap_content"
+							android:layout_height="wrap_content"
+							android:background="@drawable/bg_pill_stopped"
+							android:paddingStart="12dp"
+							android:paddingEnd="12dp"
+							android:paddingTop="4dp"
+							android:paddingBottom="4dp"
+							android:text="STOPPED"
+							android:textSize="11sp"
+							android:textStyle="bold"
+							android:letterSpacing="0.08"
+							android:textColor="@color/text_secondary" />
+
+						<TextView
+							android:id="@+id/status_text"
+							android:layout_width="match_parent"
+							android:layout_height="wrap_content"
+							android:layout_marginTop="8dp"
+							android:text="Ready to connect"
+							android:textSize="15sp"
+							android:textStyle="bold"
+							android:textColor="@color/text_primary" />
+					</LinearLayout>
+				</LinearLayout>
+
+				<!-- 3-Column Metrics Row -->
+				<LinearLayout
+					android:layout_width="match_parent"
+					android:layout_height="wrap_content"
+					android:layout_marginTop="18dp"
+					android:orientation="horizontal">
+
+					<LinearLayout
+						android:layout_width="0dp"
+						android:layout_height="wrap_content"
+						android:layout_weight="1"
+						android:layout_marginEnd="6dp"
+						android:background="@drawable/bg_stat_box"
+						android:padding="12dp"
+						android:gravity="center"
+						android:orientation="vertical">
+						<TextView
+							android:id="@+id/sent_count_text"
+							android:layout_width="wrap_content"
+							android:layout_height="wrap_content"
+							android:text="0"
+							android:textSize="22sp"
+							android:textStyle="bold"
+							android:textColor="@color/accent_green" />
+						<TextView
+							android:layout_width="wrap_content"
+							android:layout_height="wrap_content"
+							android:layout_marginTop="2dp"
+							android:text="SENT"
+							android:textSize="10sp"
+							android:textStyle="bold"
+							android:letterSpacing="0.08"
+							android:textColor="@color/text_muted" />
+					</LinearLayout>
+
+					<LinearLayout
+						android:layout_width="0dp"
+						android:layout_height="wrap_content"
+						android:layout_weight="1"
+						android:layout_marginStart="3dp"
+						android:layout_marginEnd="3dp"
+						android:background="@drawable/bg_stat_box"
+						android:padding="12dp"
+						android:gravity="center"
+						android:orientation="vertical">
+						<TextView
+							android:id="@+id/failed_count_text"
+							android:layout_width="wrap_content"
+							android:layout_height="wrap_content"
+							android:text="0"
+							android:textSize="22sp"
+							android:textStyle="bold"
+							android:textColor="@color/accent_red" />
+						<TextView
+							android:layout_width="wrap_content"
+							android:layout_height="wrap_content"
+							android:layout_marginTop="2dp"
+							android:text="FAILED"
+							android:textSize="10sp"
+							android:textStyle="bold"
+							android:letterSpacing="0.08"
+							android:textColor="@color/text_muted" />
+					</LinearLayout>
+
+					<LinearLayout
+						android:layout_width="0dp"
+						android:layout_height="wrap_content"
+						android:layout_weight="1"
+						android:layout_marginStart="6dp"
+						android:background="@drawable/bg_stat_box"
+						android:padding="12dp"
+						android:gravity="center"
+						android:orientation="vertical">
+						<TextView
+							android:id="@+id/battery_text"
+							android:layout_width="wrap_content"
+							android:layout_height="wrap_content"
+							android:text="--%"
+							android:textSize="22sp"
+							android:textStyle="bold"
+							android:textColor="@color/accent_blue" />
+						<TextView
+							android:layout_width="wrap_content"
+							android:layout_height="wrap_content"
+							android:layout_marginTop="2dp"
+							android:text="BATTERY"
+							android:textSize="10sp"
+							android:textStyle="bold"
+							android:letterSpacing="0.08"
+							android:textColor="@color/text_muted" />
+					</LinearLayout>
+				</LinearLayout>
+			</LinearLayout>
+
+			<!-- Connection Details Card -->
 			<LinearLayout
 				android:layout_width="match_parent"
 				android:layout_height="wrap_content"
 				android:layout_marginTop="16dp"
-				android:layout_marginBottom="16dp"
-				android:padding="14dp"
-				android:background="#F1F4F8"
+				android:background="@drawable/bg_card"
+				android:padding="18dp"
 				android:orientation="vertical">
+
 				<TextView
-					android:id="@+id/status_text"
-					android:layout_width="match_parent"
+					android:layout_width="wrap_content"
 					android:layout_height="wrap_content"
-					android:text="Status: Idle"
-					android:textSize="15sp"
+					android:text="CONNECTION DETAILS"
+					android:textSize="11sp"
 					android:textStyle="bold"
-					android:textColor="#172033" />
+					android:letterSpacing="0.08"
+					android:textColor="@color/text_muted" />
+
+				<TextView
+					android:layout_width="wrap_content"
+					android:layout_height="wrap_content"
+					android:layout_marginTop="12dp"
+					android:text="Server"
+					android:textSize="12sp"
+					android:textColor="@color/text_secondary" />
 				<TextView
 					android:id="@+id/server_text"
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content"
-					android:layout_marginTop="4dp"
-					android:text="Server: Not configured"
-					android:textSize="12sp"
-					android:textColor="#586477" />
-				<TextView
-					android:id="@+id/stats_text"
+					android:layout_marginTop="2dp"
+					android:text="Not configured"
+					android:textSize="14sp"
+					android:textStyle="bold"
+					android:textColor="@color/text_primary" />
+
+				<View
+					android:layout_width="match_parent"
+					android:layout_height="1dp"
+					android:layout_marginTop="12dp"
+					android:layout_marginBottom="12dp"
+					android:background="@color/border_subtle" />
+
+				<LinearLayout
+					android:id="@+id/device_id_row"
 					android:layout_width="match_parent"
 					android:layout_height="wrap_content"
-					android:layout_marginTop="6dp"
-					android:text="Sent: 0  •  Failed: 0"
-					android:textSize="13sp"
-					android:textColor="#12633B" />
+					android:gravity="center_vertical"
+					android:orientation="horizontal"
+					android:clickable="true"
+					android:focusable="true">
+					<LinearLayout
+						android:layout_width="0dp"
+						android:layout_height="wrap_content"
+						android:layout_weight="1"
+						android:orientation="vertical">
+						<TextView
+							android:layout_width="wrap_content"
+							android:layout_height="wrap_content"
+							android:text="Device ID (tap to copy)"
+							android:textSize="12sp"
+							android:textColor="@color/text_secondary" />
+						<TextView
+							android:id="@+id/device_id_text"
+							android:layout_width="match_parent"
+							android:layout_height="wrap_content"
+							android:layout_marginTop="2dp"
+							android:text="--------"
+							android:textSize="14sp"
+							android:fontFamily="monospace"
+							android:textColor="@color/text_primary" />
+					</LinearLayout>
+					<TextView
+						android:layout_width="wrap_content"
+						android:layout_height="wrap_content"
+						android:text="COPY"
+						android:textSize="11sp"
+						android:textStyle="bold"
+						android:letterSpacing="0.06"
+						android:textColor="@color/accent_green" />
+				</LinearLayout>
 			</LinearLayout>
-			<Button
-				android:id="@+id/button1"
-				android:layout_width="match_parent"
-				android:layout_height="wrap_content"
-				android:layout_marginBottom="10dp"
-				android:padding="12dp"
-				android:background="#4CAF50"
-				android:text="Configure Server"
-				android:textSize="15sp"
-				android:textColor="#FFFFFF" />
+
+			<!-- Hidden legacy view kept for ViewBinding compatibility -->
 			<EditText
 				android:id="@+id/edittext1"
 				android:layout_width="wrap_content"
 				android:layout_height="wrap_content"
-				android:padding="8dp"
-				android:textSize="12sp"
-				android:textColor="#000000"
-				android:hint="Edit Text"
-				android:textColorHint="#607D8B"
 				android:visibility="gone" />
-			<Button
+
+			<!-- Primary Actions -->
+			<androidx.appcompat.widget.AppCompatButton
 				android:id="@+id/button2"
 				android:layout_width="match_parent"
-				android:layout_height="wrap_content"
-				android:padding="12dp"
+				android:layout_height="54dp"
+				android:layout_marginTop="20dp"
+				android:background="@drawable/bg_btn_start"
 				android:text="Start SMS Service"
+				android:textAllCaps="false"
+				android:textSize="16sp"
+				android:textStyle="bold"
+				android:textColor="#FFFFFF" />
+
+			<androidx.appcompat.widget.AppCompatButton
+				android:id="@+id/button1"
+				android:layout_width="match_parent"
+				android:layout_height="52dp"
+				android:layout_marginTop="12dp"
+				android:background="@drawable/bg_btn_outline"
+				android:text="Configure Server"
+				android:textAllCaps="false"
 				android:textSize="15sp"
-				android:textColor="#FFFFFF"
-				android:background="#172033" />
+				android:textStyle="bold"
+				android:textColor="@color/text_primary" />
+
+			<TextView
+				android:id="@+id/reset_stats_btn"
+				android:layout_width="wrap_content"
+				android:layout_height="wrap_content"
+				android:layout_gravity="center_horizontal"
+				android:layout_marginTop="18dp"
+				android:padding="8dp"
+				android:text="Reset Sent / Failed Counters"
+				android:textSize="13sp"
+				android:textColor="@color/text_muted"
+				android:clickable="true"
+				android:focusable="true" />
+
+			<TextView
+				android:layout_width="match_parent"
+				android:layout_height="wrap_content"
+				android:layout_marginTop="12dp"
+				android:gravity="center"
+				android:text="ABSMS Multi • HTTPS Encrypted • v1.1"
+				android:textSize="11sp"
+				android:textColor="@color/text_muted" />
 		</LinearLayout>
-	</LinearLayout>
+	</ScrollView>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>

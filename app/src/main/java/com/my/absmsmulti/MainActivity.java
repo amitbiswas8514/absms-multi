@@ -2,10 +2,14 @@ package com.my.absmsmulti;
 
 import android.Manifest;
 import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
@@ -17,6 +21,7 @@ import android.widget.LinearLayout;
 import android.widget.Toast;
 
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.content.ContextCompat;
 
 import com.my.absmsmulti.databinding.MainBinding;
 
@@ -44,9 +49,14 @@ public class MainActivity extends AppCompatActivity {
         binding = MainBinding.inflate(getLayoutInflater());
         setContentView(binding.getRoot());
         setSupportActionBar(binding.Toolbar);
-        binding.Toolbar.setNavigationOnClickListener(view -> onBackPressed());
         binding.button1.setOnClickListener(view -> showServerDialog());
         binding.button2.setOnClickListener(view -> toggleService());
+        binding.deviceIdRow.setOnClickListener(view -> copyDeviceId());
+        binding.resetStatsBtn.setOnClickListener(view -> {
+            SmsService.resetStats(this);
+            updateStatusUi();
+            Toast.makeText(this, "Counters reset.", Toast.LENGTH_SHORT).show();
+        });
         binding.edittext1.setVisibility(View.GONE);
         updateStatusUi();
     }
@@ -67,6 +77,15 @@ public class MainActivity extends AppCompatActivity {
         super.onPause();
     }
 
+    private void copyDeviceId() {
+        String id = SmsService.getDeviceId(this);
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("Device ID", id));
+            Toast.makeText(this, "Device ID copied to clipboard.", Toast.LENGTH_SHORT).show();
+        }
+    }
+
     private void showServerDialog() {
         LinearLayout fields = new LinearLayout(this);
         fields.setOrientation(LinearLayout.VERTICAL);
@@ -81,15 +100,15 @@ public class MainActivity extends AppCompatActivity {
 
         EditText tokenInput = new EditText(this);
         tokenInput.setSingleLine(true);
-        tokenInput.setHint("Device token from the admin page");
+        tokenInput.setHint("64-char device token from admin page");
         tokenInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         tokenInput.setText(SmsService.getSavedToken(this));
 
         fields.addView(urlInput);
         fields.addView(tokenInput);
         AlertDialog dialog = new AlertDialog.Builder(this)
-                .setTitle("Secure SMS server")
-                .setMessage("Use the HTTPS URL for your server and a token created for this device.")
+                .setTitle("Configure SMS Server")
+                .setMessage("Enter the HTTPS URL for your PHP backend and the unique token created for this device.")
                 .setView(fields)
                 .setPositiveButton("Save", null)
                 .setNegativeButton("Cancel", null)
@@ -111,7 +130,7 @@ public class MainActivity extends AppCompatActivity {
             }
             SmsService.saveServer(this, server, token);
             updateStatusUi();
-            Toast.makeText(this, "Server credentials saved on this device.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Server credentials saved securely.", Toast.LENGTH_LONG).show();
             dialog.dismiss();
         }));
         dialog.show();
@@ -127,7 +146,7 @@ public class MainActivity extends AppCompatActivity {
         }
 
         if (SmsService.getSavedServer(this).isEmpty() || SmsService.getSavedToken(this).isEmpty()) {
-            Toast.makeText(this, "Set an HTTPS server URL and device token first.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "Configure your HTTPS server URL and device token first.", Toast.LENGTH_LONG).show();
             showServerDialog();
             return;
         }
@@ -165,7 +184,7 @@ public class MainActivity extends AppCompatActivity {
         if (smsGranted && notificationsGranted) {
             startSmsService();
         } else {
-            Toast.makeText(this, "SMS permission and notifications are required to enable the visible sending service.", Toast.LENGTH_LONG).show();
+            Toast.makeText(this, "SMS permission and notifications are required to enable the service.", Toast.LENGTH_LONG).show();
         }
     }
 
@@ -182,10 +201,47 @@ public class MainActivity extends AppCompatActivity {
         }
     }
 
+    private int readBatteryPercent() {
+        try {
+            BatteryManager bm = (BatteryManager) getSystemService(BATTERY_SERVICE);
+            if (bm != null) {
+                int level = bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                if (level >= 0 && level <= 100) return level;
+            }
+        } catch (Exception ignored) {
+        }
+        return -1;
+    }
+
     private void updateStatusUi() {
         if (binding == null) return;
         boolean enabled = SmsService.isEnabled(this);
+        String lastStatus = SmsService.getLastStatus(this);
+        boolean isError = lastStatus != null && (lastStatus.contains("failed") || lastStatus.contains("unavailable") || lastStatus.contains("No internet"));
+
+        if (enabled && isError) {
+            binding.statusPill.setText("RETRYING");
+            binding.statusPill.setBackgroundResource(R.drawable.bg_pill_error);
+            binding.statusPill.setTextColor(ContextCompat.getColor(this, R.color.accent_red));
+        } else if (enabled) {
+            binding.statusPill.setText("ONLINE");
+            binding.statusPill.setBackgroundResource(R.drawable.bg_pill_online);
+            binding.statusPill.setTextColor(ContextCompat.getColor(this, R.color.accent_green));
+        } else {
+            binding.statusPill.setText("STOPPED");
+            binding.statusPill.setBackgroundResource(R.drawable.bg_pill_stopped);
+            binding.statusPill.setTextColor(ContextCompat.getColor(this, R.color.text_secondary));
+        }
+
         binding.button2.setText(enabled ? "Stop SMS Service" : "Start SMS Service");
+        binding.button2.setBackgroundResource(enabled ? R.drawable.bg_btn_stop : R.drawable.bg_btn_start);
+        binding.statusText.setText(lastStatus);
+
+        binding.sentCountText.setText(String.valueOf(SmsService.getSentCount(this)));
+        binding.failedCountText.setText(String.valueOf(SmsService.getFailedCount(this)));
+
+        int battery = readBatteryPercent();
+        binding.batteryText.setText(battery >= 0 ? battery + "%" : "--%");
 
         String server = SmsService.getSavedServer(this);
         String hostLabel = "Not configured";
@@ -193,11 +249,9 @@ public class MainActivity extends AppCompatActivity {
             Uri uri = Uri.parse(server);
             hostLabel = uri.getHost() != null ? uri.getHost() : server;
         }
-        String shortId = SmsService.getDeviceId(this);
-        if (shortId.length() > 8) shortId = shortId.substring(0, 8) + "…";
+        binding.serverText.setText(hostLabel);
 
-        binding.statusText.setText("Status: " + SmsService.getLastStatus(this));
-        binding.serverText.setText("Server: " + hostLabel + "  •  Device: " + shortId);
-        binding.statsText.setText("Sent: " + SmsService.getSentCount(this) + "  •  Failed: " + SmsService.getFailedCount(this));
+        String deviceId = SmsService.getDeviceId(this);
+        binding.deviceIdText.setText(deviceId.length() > 14 ? deviceId.substring(0, 14) + "…" : deviceId);
     }
 }

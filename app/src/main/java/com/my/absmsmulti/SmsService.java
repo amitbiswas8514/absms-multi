@@ -93,6 +93,13 @@ public class SmsService extends Service {
         return context.getSharedPreferences(PREFS, MODE_PRIVATE).getInt("stat_failed", 0);
     }
 
+    public static void resetStats(Context context) {
+        context.getSharedPreferences(PREFS, MODE_PRIVATE).edit()
+                .putInt("stat_sent", 0)
+                .putInt("stat_failed", 0)
+                .apply();
+    }
+
     public static String getLastStatus(Context context) {
         return context.getSharedPreferences(PREFS, MODE_PRIVATE).getString("last_status", "Idle");
     }
