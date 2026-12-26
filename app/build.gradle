@@ -15,8 +15,23 @@ android {
 		versionName "1.1"
 	}
 
+	signingConfigs {
+		release {
+			def ksPath = System.getenv('ABSMS_KEYSTORE_PATH')
+			if (ksPath) {
+				storeFile file(ksPath)
+				storePassword System.getenv('ABSMS_KEYSTORE_PASSWORD')
+				keyAlias System.getenv('ABSMS_KEY_ALIAS')
+				keyPassword System.getenv('ABSMS_KEY_PASSWORD')
+			}
+		}
+	}
+
 	buildTypes {
 		release {
+			if (System.getenv('ABSMS_KEYSTORE_PATH')) {
+				signingConfig signingConfigs.release
+			}
 			minifyEnabled false
 			proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
 		}
