@@ -67,6 +67,8 @@ function gateway_db(): PDO
         device_id TEXT UNIQUE,
         active INTEGER NOT NULL DEFAULT 1,
         last_seen INTEGER,
+        battery_level INTEGER,
+        app_version TEXT,
         created_at INTEGER NOT NULL
     )");
     $pdo->exec("CREATE TABLE IF NOT EXISTS sms (
@@ -74,20 +76,122 @@ function gateway_db(): PDO
         target_device_id INTEGER NOT NULL REFERENCES devices(id),
         phone TEXT NOT NULL,
         message TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'unsent' CHECK (status IN ('unsent','processing','sent','failed')),
+        status TEXT NOT NULL DEFAULT 'unsent' CHECK (status IN ('unsent','processing','sent','failed','cancelled')),
+        attempts INTEGER NOT NULL DEFAULT 0,
+        max_attempts INTEGER NOT NULL DEFAULT 3,
+        error_message TEXT,
         locked_by TEXT,
         locked_at INTEGER,
+        sent_at INTEGER,
+        updated_at INTEGER,
         created_at INTEGER NOT NULL
     )");
     $pdo->exec('CREATE INDEX IF NOT EXISTS sms_queue_idx ON sms(target_device_id, status, id)');
+    $pdo->exec("CREATE TABLE IF NOT EXISTS api_keys (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        label TEXT NOT NULL,
+        key_hash TEXT NOT NULL UNIQUE,
+        active INTEGER NOT NULL DEFAULT 1,
+        last_used INTEGER,
+        created_at INTEGER NOT NULL
+    )");
     $pdo->exec("CREATE TABLE IF NOT EXISTS admin_login_attempts (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         ip_hash TEXT NOT NULL,
         attempted_at INTEGER NOT NULL
     )");
+    gateway_migrate_schema($pdo);
     @chmod($path, 0600);
 
     return $pdo;
+}
+
+function gateway_table_columns(PDO $pdo, string $table): array
+{
+    $columns = [];
+    $stmt = $pdo->query("PRAGMA table_info({$table})");
+    foreach ($stmt->fetchAll() as $row) {
+        if (isset($row['name'])) {
+            $columns[(string) $row['name']] = true;
+        }
+    }
+
+    return $columns;
+}
+
+function gateway_migrate_schema(PDO $pdo): void
+{
+    $deviceCols = gateway_table_columns($pdo, 'devices');
+    if (! isset($deviceCols['battery_level'])) {
+        $pdo->exec('ALTER TABLE devices ADD COLUMN battery_level INTEGER');
+    }
+    if (! isset($deviceCols['app_version'])) {
+        $pdo->exec('ALTER TABLE devices ADD COLUMN app_version TEXT');
+    }
+
+    $smsCols = gateway_table_columns($pdo, 'sms');
+    if (! isset($smsCols['attempts'])) {
+        $pdo->exec('ALTER TABLE sms ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0');
+    }
+    if (! isset($smsCols['max_attempts'])) {
+        $pdo->exec('ALTER TABLE sms ADD COLUMN max_attempts INTEGER NOT NULL DEFAULT 3');
+    }
+    if (! isset($smsCols['error_message'])) {
+        $pdo->exec('ALTER TABLE sms ADD COLUMN error_message TEXT');
+    }
+    if (! isset($smsCols['sent_at'])) {
+        $pdo->exec('ALTER TABLE sms ADD COLUMN sent_at INTEGER');
+    }
+    if (! isset($smsCols['updated_at'])) {
+        $pdo->exec('ALTER TABLE sms ADD COLUMN updated_at INTEGER');
+    }
+}
+
+function gateway_bearer_token(): string
+{
+    $headers = function_exists('getallheaders') ? getallheaders() : [];
+    $authorization = (string) (
+        $_SERVER['HTTP_AUTHORIZATION']
+        ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
+        ?? ($headers['Authorization'] ?? $headers['authorization'] ?? '')
+    );
+    if (! preg_match('/^Bearer ([a-f0-9]{64})$/i', trim($authorization), $match)) {
+        return '';
+    }
+
+    return strtolower($match[1]);
+}
+
+function gateway_require_api_key(): array
+{
+    $token = gateway_bearer_token();
+    if ($token === '') {
+        gateway_json(['error' => 'API key authorization required (Bearer 64-char hex token).'], 401);
+    }
+
+    $hash = hash('sha256', $token);
+    $pdo = gateway_db();
+    $statement = $pdo->prepare('SELECT id, label, key_hash, active FROM api_keys WHERE key_hash = ? AND active = 1');
+    $statement->execute([$hash]);
+    $apiKey = $statement->fetch();
+    if (! $apiKey || ! hash_equals((string) $apiKey['key_hash'], $hash)) {
+        gateway_json(['error' => 'Invalid or revoked API key.'], 401);
+    }
+
+    $pdo->prepare('UPDATE api_keys SET last_used = ? WHERE id = ?')->execute([time(), $apiKey['id']]);
+
+    return $apiKey;
+}
+
+function gateway_read_json_input(): array
+{
+    $raw = file_get_contents('php://input');
+    if ($raw === false || trim($raw) === '') {
+        return [];
+    }
+    $decoded = json_decode($raw, true);
+
+    return is_array($decoded) ? $decoded : [];
 }
 
 function gateway_admin_session(): void
@@ -185,29 +289,30 @@ function gateway_clear_login_failures(): void
 
 function gateway_require_device(): array
 {
-    $headers = function_exists('getallheaders') ? getallheaders() : [];
-    $authorization = (string) ($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? ($headers['Authorization'] ?? $headers['authorization'] ?? ''));
-    if (! preg_match('/^Bearer ([a-f0-9]{64})$/i', trim($authorization), $match)) {
+    $token = gateway_bearer_token();
+    if ($token === '') {
         gateway_json(['error' => 'Device authorization required.'], 401);
     }
 
+    $headers = function_exists('getallheaders') ? getallheaders() : [];
     $deviceId = trim((string) ($_SERVER['HTTP_X_DEVICE_ID'] ?? $headers['X-Device-ID'] ?? $headers['x-device-id'] ?? ''));
     if (! preg_match('/^[A-Za-z0-9._:-]{1,128}$/', $deviceId)) {
         gateway_json(['error' => 'Invalid device identifier.'], 400);
     }
 
+    $hash = hash('sha256', $token);
     $pdo = gateway_db();
     $statement = $pdo->prepare('SELECT id, label, token_hash, device_id, active FROM devices WHERE token_hash = ? AND active = 1');
-    $statement->execute([hash('sha256', strtolower($match[1]))]);
+    $statement->execute([$hash]);
     $device = $statement->fetch();
-    if (! $device || ! hash_equals((string) $device['token_hash'], hash('sha256', strtolower($match[1])))) {
+    if (! $device || ! hash_equals((string) $device['token_hash'], $hash)) {
         gateway_json(['error' => 'Device authorization failed.'], 401);
     }
 
     if ($device['device_id'] === null) {
         $bind = $pdo->prepare('UPDATE devices SET device_id = ? WHERE id = ? AND device_id IS NULL AND active = 1');
         $bind->execute([$deviceId, $device['id']]);
-        $statement->execute([hash('sha256', strtolower($match[1]))]);
+        $statement->execute([$hash]);
         $device = $statement->fetch();
     }
     if (! $device || ! is_string($device['device_id']) || ! hash_equals($device['device_id'], $deviceId)) {

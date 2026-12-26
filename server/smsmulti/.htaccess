@@ -1,4 +1,12 @@
 Options -Indexes
+
+# Forward Authorization header to PHP on Apache/FastCGI/LiteSpeed hosts
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+</IfModule>
+
 <FilesMatch "^(\..*|common\.php|.*\.json|.*\.sqlite.*|.*\.db.*|.*\.bak)$">
     Require all denied
 </FilesMatch>

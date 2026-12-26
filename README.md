@@ -7,7 +7,8 @@ An Android app and PHP backend for queue based SMS sending. The Android foregrou
 ## Project layout
 
 - `app/` — Android application source, resources, and Gradle module configuration.
-- `server/smsmulti/` — PHP API and admin pages.
+- `server/smsmulti/` — PHP REST API, device worker API, and admin pages.
+- `docs/API.md` — full REST API, device worker API, and admin endpoint reference with cURL/PHP/Python/Node.js examples.
 - `docs/ARCHITECTURE.md` — request flow and app behavior.
 - `docs/SECURITY.md` — implemented protections and remaining security limits.
 - `docs/DEPLOYMENT.md` — server setup, device pairing, and data migration notes.
@@ -29,6 +30,16 @@ The app has no default SMS server. In **SetServer**, enter the base HTTPS URL fo
 The PHP backend stores registered devices and queued SMS in a SQLite database outside the public web directory. Configure `SMS_GATEWAY_DB_PATH` and `SMS_GATEWAY_ADMIN_PASSWORD_HASH` in the server environment. See [Deployment](docs/DEPLOYMENT.md).
 
 Keep the database and device tokens private. Revoke a device token immediately if the phone is lost or the token is exposed.
+
+## Key improvements
+
+- **Programmatic REST API (`server/smsmulti/api.php`)**: Send single or batch SMS (up to 50), check status, list/filter messages, list devices with queue stats, and cancel unsent messages using revocable Bearer API keys managed in `devices.php`.
+- **Reliable queue handling (`sms.php`)**: Tracks `attempts`, `max_attempts`, `error_message`, `sent_at`, and `updated_at` with automatic schema migration and optional batch claiming (`limit=1..5`).
+- **Device telemetry (`device.php` & `monitor.php`)**: Reports battery level and app version on heartbeat pings, and displays pending/sent/failed counters per device.
+- **Upgraded Android app**: Live status card (status, server host, short device ID, sent/failed counts), modern `SmsManager` API 31+ lookup, `NetworkCapabilities` check, immediate foreground notification start, exponential backoff on network errors, and detailed failure error reporting back to the server.
+- **Apache/FastCGI auth forwarding**: `.htaccess` forwards `Authorization` headers to PHP (`E=HTTP_AUTHORIZATION`).
+
+See **[docs/API.md](docs/API.md)** for complete endpoint schemas and code examples.
 
 ## SMS workflow
 

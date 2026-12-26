@@ -8,6 +8,8 @@ import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.view.View;
 import android.widget.EditText;
@@ -27,6 +29,14 @@ public class MainActivity extends AppCompatActivity {
     private static final Pattern DEVICE_TOKEN = Pattern.compile("^[a-fA-F0-9]{64}$");
 
     private MainBinding binding;
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private final Runnable refreshRunnable = new Runnable() {
+        @Override
+        public void run() {
+            updateStatusUi();
+            uiHandler.postDelayed(this, 2000);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -38,13 +48,23 @@ public class MainActivity extends AppCompatActivity {
         binding.button1.setOnClickListener(view -> showServerDialog());
         binding.button2.setOnClickListener(view -> toggleService());
         binding.edittext1.setVisibility(View.GONE);
-        updateServiceButton();
+        updateStatusUi();
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (binding != null) updateServiceButton();
+        if (binding != null) {
+            updateStatusUi();
+            uiHandler.removeCallbacks(refreshRunnable);
+            uiHandler.postDelayed(refreshRunnable, 2000);
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        uiHandler.removeCallbacks(refreshRunnable);
+        super.onPause();
     }
 
     private void showServerDialog() {
@@ -90,6 +110,7 @@ public class MainActivity extends AppCompatActivity {
                 return;
             }
             SmsService.saveServer(this, server, token);
+            updateStatusUi();
             Toast.makeText(this, "Server credentials saved on this device.", Toast.LENGTH_LONG).show();
             dialog.dismiss();
         }));
@@ -100,7 +121,7 @@ public class MainActivity extends AppCompatActivity {
         if (SmsService.isEnabled(this)) {
             stopService(new Intent(this, SmsService.class));
             SmsService.setEnabled(this, false);
-            updateServiceButton();
+            updateStatusUi();
             Toast.makeText(this, "SMS sending stopped.", Toast.LENGTH_SHORT).show();
             return;
         }
@@ -154,15 +175,29 @@ public class MainActivity extends AppCompatActivity {
         try {
             if (Build.VERSION.SDK_INT >= 26) startForegroundService(service);
             else startService(service);
-            updateServiceButton();
+            updateStatusUi();
         } catch (RuntimeException error) {
             SmsService.setEnabled(this, false);
             Toast.makeText(this, "The SMS service could not be started on this Android version.", Toast.LENGTH_LONG).show();
         }
     }
 
-    private void updateServiceButton() {
+    private void updateStatusUi() {
         if (binding == null) return;
-        binding.button2.setText(SmsService.isEnabled(this) ? "Stop SMS Service" : "Start SMS Service");
+        boolean enabled = SmsService.isEnabled(this);
+        binding.button2.setText(enabled ? "Stop SMS Service" : "Start SMS Service");
+
+        String server = SmsService.getSavedServer(this);
+        String hostLabel = "Not configured";
+        if (!server.isEmpty()) {
+            Uri uri = Uri.parse(server);
+            hostLabel = uri.getHost() != null ? uri.getHost() : server;
+        }
+        String shortId = SmsService.getDeviceId(this);
+        if (shortId.length() > 8) shortId = shortId.substring(0, 8) + "…";
+
+        binding.statusText.setText("Status: " + SmsService.getLastStatus(this));
+        binding.serverText.setText("Server: " + hostLabel + "  •  Device: " + shortId);
+        binding.statsText.setText("Sent: " + SmsService.getSentCount(this) + "  •  Failed: " + SmsService.getFailedCount(this));
     }
 }
