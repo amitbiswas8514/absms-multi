@@ -28,8 +28,13 @@ function gateway_db(): PDO
     }
 
     $path = trim((string) getenv('SMS_GATEWAY_DB_PATH'));
-    if ($path === '' || $path[0] !== DIRECTORY_SEPARATOR) {
-        throw new RuntimeException('Set SMS_GATEWAY_DB_PATH to an absolute path outside the public web directory.');
+    $allowLocalFallback = false;
+    if ($path === '') {
+        // Shared-hosting friendly default inside a protected local data folder
+        $path = __DIR__.DIRECTORY_SEPARATOR.'data'.DIRECTORY_SEPARATOR.'sms-gateway.sqlite';
+        $allowLocalFallback = true;
+    } elseif ($path[0] !== DIRECTORY_SEPARATOR && ! preg_match('/^[A-Za-z]:[\\\\\/]/', $path)) {
+        throw new RuntimeException('Set SMS_GATEWAY_DB_PATH to an absolute path.');
     }
     if (is_link($path)) {
         throw new RuntimeException('The SMS database path cannot be a symbolic link.');
@@ -41,11 +46,18 @@ function gateway_db(): PDO
     }
     @chmod($directory, 0700);
 
-    $documentRoot = realpath((string) ($_SERVER['DOCUMENT_ROOT'] ?? ''));
-    $realDirectory = realpath($directory);
-    if ($documentRoot !== false && $realDirectory !== false
-        && ($realDirectory === $documentRoot || str_starts_with($realDirectory, $documentRoot.DIRECTORY_SEPARATOR))) {
-        throw new RuntimeException('The SMS database must be stored outside the public web directory.');
+    if ($allowLocalFallback) {
+        $htaccess = $directory.DIRECTORY_SEPARATOR.'.htaccess';
+        if (! file_exists($htaccess)) {
+            @file_put_contents($htaccess, "Options -Indexes\nRequire all denied\n");
+        }
+    } else {
+        $documentRoot = realpath((string) ($_SERVER['DOCUMENT_ROOT'] ?? ''));
+        $realDirectory = realpath($directory);
+        if ($documentRoot !== false && $realDirectory !== false
+            && ($realDirectory === $documentRoot || str_starts_with($realDirectory, $documentRoot.DIRECTORY_SEPARATOR))) {
+            throw new RuntimeException('The SMS database must be stored outside the public web directory.');
+        }
     }
 
     if (! in_array('sqlite', PDO::getAvailableDrivers(), true)) {
@@ -100,10 +112,48 @@ function gateway_db(): PDO
         ip_hash TEXT NOT NULL,
         attempted_at INTEGER NOT NULL
     )");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at INTEGER NOT NULL
+    )");
     gateway_migrate_schema($pdo);
     @chmod($path, 0600);
 
     return $pdo;
+}
+
+function gateway_get_setting(string $key, ?string $default = null): ?string
+{
+    $stmt = gateway_db()->prepare('SELECT value FROM settings WHERE key = ?');
+    $stmt->execute([$key]);
+    $value = $stmt->fetchColumn();
+
+    return $value === false ? $default : (string) $value;
+}
+
+function gateway_set_setting(string $key, string $value): void
+{
+    $stmt = gateway_db()->prepare(
+        'INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at'
+    );
+    $stmt->execute([$key, $value, time()]);
+}
+
+function gateway_admin_password_hash(): string
+{
+    $envHash = trim((string) getenv('SMS_GATEWAY_ADMIN_PASSWORD_HASH'));
+    if ($envHash !== '') {
+        return $envHash;
+    }
+
+    return (string) (gateway_get_setting('admin_password_hash', '') ?? '');
+}
+
+function gateway_is_setup_complete(): bool
+{
+    return gateway_admin_password_hash() !== '';
 }
 
 function gateway_table_columns(PDO $pdo, string $table): array
@@ -218,6 +268,10 @@ function gateway_admin_session(): void
 
 function gateway_require_admin(): void
 {
+    if (! gateway_is_setup_complete()) {
+        header('Location: setup.php', true, 303);
+        exit;
+    }
     gateway_admin_session();
     if (empty($_SESSION['admin_authenticated'])) {
         header('Location: login.php', true, 303);
